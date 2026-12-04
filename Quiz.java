@@ -1,3 +1,4 @@
+
 package quiz.application;
 
 import javax.swing.*;
@@ -7,25 +8,45 @@ import java.util.ArrayList;
 import java.util.List;
 
 public class Quiz extends JFrame implements ActionListener {
+
+    // Builder Pattern
     private final List<Question> questions = new ArrayList<>();
 
-    JLabel qno, question;
-    JRadioButton opt1, opt2, opt3, opt4;
-    JButton next, lifeline, submit;
-    ButtonGroup groupoptions;
+    private JLabel qno, question;
+    private JRadioButton opt1, opt2, opt3, opt4;
+    private JButton next, lifeline, submit;
+    private ButtonGroup groupoptions;
 
+    // Original Timer
     public static int timer = 15;
     public static int ans_given = 0;
 
+    private boolean finished = false;
+
+    // Singleton Pattern
+    private final QuizSession session =
+            QuizSession.getInstance();
+
+    // Facade Pattern
     private final QuizFacade facade =
-            new QuizFacade(QuizSession.getInstance(), questions);
+            new QuizFacade(session, questions);
+
+    // Command Pattern
+    private final QuizCommand nextCommand;
+    private final QuizCommand submitCommand;
+    private final QuizCommand lifelineCommand;
 
     Quiz() {
+
         setBounds(0, 0, 1440, 800);
         getContentPane().setBackground(Color.WHITE);
         setLayout(null);
 
-        JLabel image = new JLabel(new ImageProxy("Icons/quiz.jpg", 1400, 350));
+        ImageIcon i1 = new ImageIcon(
+                ClassLoader.getSystemResource("Icons/quiz.jpg")
+        );
+
+        JLabel image = new JLabel(i1);
         image.setBounds(0, 0, 1400, 350);
         add(image);
 
@@ -94,14 +115,30 @@ public class Quiz extends JFrame implements ActionListener {
         submit.setEnabled(false);
         add(submit);
 
+        // Create questions using Builder Pattern
         loadQuestions();
 
-        showCurrentQuestion();
+        // Command Pattern: Client
+        nextCommand = new NextQuestionCommand(this, facade);
+
+        submitCommand = new SubmitQuizCommand(this, facade);
+
+        lifelineCommand = new LifelineCommand(this, facade);
+
+        // Display the current question
+        start(facade.getCurrentIndex());
+
+        updateNavigationButtons();
+
+        timer = 15;
+        ans_given = 0;
 
         setVisible(true);
     }
 
+    // Builder Pattern
     private void loadQuestions() {
+
         questions.add(new QuestionBuilder()
                 .setText("Which is used to find and fix bugs in the Java programs.?")
                 .addOption("JVM")
@@ -193,58 +230,37 @@ public class Quiz extends JFrame implements ActionListener {
                 .build());
     }
 
+    // Command Pattern: Invoker
     @Override
     public void actionPerformed(ActionEvent ae) {
+
+        if (finished) {
+            return;
+        }
+
         if (ae.getSource() == next) {
-            repaint();
 
-            opt1.setEnabled(true);
-            opt2.setEnabled(true);
-            opt3.setEnabled(true);
-            opt4.setEnabled(true);
-
-            ans_given = 1;
-
-            facade.saveAnswer(getSelectedAnswer());
-
-            facade.nextQuestion();
-
-            if (facade.isLastQuestion()) {
-                next.setEnabled(false);
-                submit.setEnabled(true);
-            }
-
-            showCurrentQuestion();
+            nextCommand.execute();
 
         } else if (ae.getSource() == lifeline) {
-            int count = facade.getCurrentIndex();
-            if (count == 2 || count == 4 || count == 6
-                    || count == 8 || count == 9) {
-                opt2.setEnabled(false);
-                opt3.setEnabled(false);
 
-            } else {
-                opt1.setEnabled(false);
-                opt4.setEnabled(false);
-            }
-
-            lifeline.setEnabled(false);
+            lifelineCommand.execute();
 
         } else if (ae.getSource() == submit) {
-            ans_given = 1;
 
-            facade.saveAnswer(getSelectedAnswer());
-
-            facade.finishQuiz();
-
-            setVisible(false);
-            new Score();
+            submitCommand.execute();
         }
     }
 
+    // Original Timer Management
     @Override
     public void paint(Graphics g) {
+
         super.paint(g);
+
+        if (finished) {
+            return;
+        }
 
         String time = "Time left " + timer + " seconds";
 
@@ -252,64 +268,150 @@ public class Quiz extends JFrame implements ActionListener {
         g.setFont(new Font("Tahoma", Font.BOLD, 25));
 
         if (timer > 0) {
+
             g.drawString(time, 1000, 450);
+
         } else {
+
             g.drawString("Times Up!", 1000, 450);
         }
 
         timer--;
 
         try {
+
             Thread.sleep(1000);
             repaint();
-        } catch (Exception e) {
-            e.printStackTrace();
+
+        } catch (InterruptedException e) {
+
+            Thread.currentThread().interrupt();
+            return;
         }
 
         if (ans_given == 1) {
+
             ans_given = 0;
             timer = 15;
+
         } else if (timer < 0) {
+
             timer = 15;
 
-            opt1.setEnabled(true);
-            opt2.setEnabled(true);
-            opt3.setEnabled(true);
-            opt4.setEnabled(true);
-
+            // Command Pattern: Reuse commands on timeout
             if (facade.isLastQuestion()) {
-                facade.saveAnswer(getSelectedAnswer());
 
-                facade.finishQuiz();
-
-                setVisible(false);
-                new Score();
+                submitCommand.execute();
 
             } else {
-                facade.saveAnswer(getSelectedAnswer());
 
-                facade.nextQuestion();
-
-                if (facade.isLastQuestion()) {
-                    next.setEnabled(false);
-                    submit.setEnabled(true);
-                }
-
-                showCurrentQuestion();
+                nextCommand.execute();
             }
         }
     }
 
-    private String getSelectedAnswer() {
+    // Reset the timer for the next question
+    void resetTimer() {
+
+        if (finished) {
+            return;
+        }
+
+        ans_given = 1;
+        timer = 15;
+
+        repaint();
+    }
+
+    // Returns the selected answer
+    String getSelectedAnswer() {
+
         if (groupoptions.getSelection() == null) {
             return "";
         }
+
         return groupoptions.getSelection().getActionCommand();
     }
 
-    public void showCurrentQuestion() {
-        int count = facade.getCurrentIndex();
-        Question current = facade.getCurrentQuestion();
+    // Enable all options for the next question
+    void enableOptions() {
+
+        opt1.setEnabled(true);
+        opt2.setEnabled(true);
+        opt3.setEnabled(true);
+        opt4.setEnabled(true);
+    }
+
+    // Update Next and Submit buttons
+    void updateNavigationButtons() {
+
+        boolean lastQuestion = facade.isLastQuestion();
+
+        next.setEnabled(!lastQuestion);
+        submit.setEnabled(lastQuestion);
+    }
+
+    // Check whether the lifeline is still available
+    boolean isLifelineAvailable() {
+
+        return lifeline.isEnabled();
+    }
+
+    // Apply 50-50 lifeline
+    void applyLifeline(String correctAnswer) {
+
+        JRadioButton[] options = {
+            opt1, opt2, opt3, opt4
+        };
+
+        int disabledCount = 0;
+
+        for (JRadioButton option : options) {
+
+            if (!option.getActionCommand().equals(correctAnswer)
+                    && disabledCount < 2) {
+
+                if (option.isSelected()) {
+                    groupoptions.clearSelection();
+                }
+
+                option.setEnabled(false);
+
+                disabledCount++;
+            }
+        }
+
+        lifeline.setEnabled(false);
+    }
+
+    // Check whether the quiz has finished
+    boolean isFinished() {
+
+        return finished;
+    }
+
+    // Close the quiz and display the score
+    void showScoreScreen() {
+
+        if (finished) {
+            return;
+        }
+
+        finished = true;
+
+        next.setEnabled(false);
+        submit.setEnabled(false);
+        lifeline.setEnabled(false);
+
+        dispose();
+
+        new Score();
+    }
+
+    // Display the current Question object
+    public void start(int count) {
+
+        Question current = questions.get(count);
 
         qno.setText("" + (count + 1) + ". ");
         question.setText(current.getText());
@@ -332,8 +434,14 @@ public class Quiz extends JFrame implements ActionListener {
     }
 
     public static void main(String[] args) {
-        QuizSession.getInstance().reset();
-        QuizSession.getInstance().setPlayerName("User");
-        new Quiz();
+
+        SwingUtilities.invokeLater(() -> {
+
+            QuizSession.getInstance().reset();
+
+            QuizSession.getInstance().setPlayerName("User");
+
+            new Quiz();
+        });
     }
 }
