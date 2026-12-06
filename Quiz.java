@@ -1,4 +1,3 @@
-
 package quiz.application;
 
 import javax.swing.*;
@@ -17,10 +16,6 @@ public class Quiz extends JFrame implements ActionListener {
     private JButton next, lifeline, submit;
     private ButtonGroup groupoptions;
 
-    // Original Timer
-    public static int timer = 15;
-    public static int ans_given = 0;
-
     private boolean finished = false;
 
     // Singleton Pattern
@@ -35,6 +30,11 @@ public class Quiz extends JFrame implements ActionListener {
     private final QuizCommand nextCommand;
     private final QuizCommand submitCommand;
     private final QuizCommand lifelineCommand;
+
+    // Observer Pattern
+    private final QuizTimer quizTimer = new QuizTimer();
+    private final TimerLabel timerLabel;
+    private final TimeoutHandler timeoutHandler;
 
     Quiz() {
 
@@ -115,6 +115,11 @@ public class Quiz extends JFrame implements ActionListener {
         submit.setEnabled(false);
         add(submit);
 
+        // Observer Pattern
+        timerLabel = new TimerLabel();
+        timerLabel.setBounds(1000, 420, 400, 30);
+        add(timerLabel);
+
         // Create questions using Builder Pattern
         loadQuestions();
 
@@ -130,8 +135,13 @@ public class Quiz extends JFrame implements ActionListener {
 
         updateNavigationButtons();
 
-        timer = 15;
-        ans_given = 0;
+        // Observer Pattern
+        timeoutHandler = new TimeoutHandler(facade, nextCommand, submitCommand);
+
+        quizTimer.attach(timerLabel);
+        quizTimer.attach(timeoutHandler);
+
+        quizTimer.start();
 
         setVisible(true);
     }
@@ -252,64 +262,6 @@ public class Quiz extends JFrame implements ActionListener {
         }
     }
 
-    // Original Timer Management
-    @Override
-    public void paint(Graphics g) {
-
-        super.paint(g);
-
-        if (finished) {
-            return;
-        }
-
-        String time = "Time left " + timer + " seconds";
-
-        g.setColor(Color.RED);
-        g.setFont(new Font("Tahoma", Font.BOLD, 25));
-
-        if (timer > 0) {
-
-            g.drawString(time, 1000, 450);
-
-        } else {
-
-            g.drawString("Times Up!", 1000, 450);
-        }
-
-        timer--;
-
-        try {
-
-            Thread.sleep(1000);
-            repaint();
-
-        } catch (InterruptedException e) {
-
-            Thread.currentThread().interrupt();
-            return;
-        }
-
-        if (ans_given == 1) {
-
-            ans_given = 0;
-            timer = 15;
-
-        } else if (timer < 0) {
-
-            timer = 15;
-
-            // Command Pattern: Reuse commands on timeout
-            if (facade.isLastQuestion()) {
-
-                submitCommand.execute();
-
-            } else {
-
-                nextCommand.execute();
-            }
-        }
-    }
-
     // Reset the timer for the next question
     void resetTimer() {
 
@@ -317,10 +269,8 @@ public class Quiz extends JFrame implements ActionListener {
             return;
         }
 
-        ans_given = 1;
-        timer = 15;
-
-        repaint();
+        // Observer Pattern
+        quizTimer.start();
     }
 
     // Returns the selected answer
@@ -398,6 +348,11 @@ public class Quiz extends JFrame implements ActionListener {
         }
 
         finished = true;
+
+        // Observer Pattern
+        quizTimer.stop();
+        quizTimer.detach(timerLabel);
+        quizTimer.detach(timeoutHandler);
 
         next.setEnabled(false);
         submit.setEnabled(false);
