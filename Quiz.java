@@ -143,6 +143,13 @@ public class Quiz extends JFrame implements ActionListener {
 
         quizTimer.start();
 
+        addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosing(WindowEvent e) {
+                stopTimer();
+            }
+        });
+
         setVisible(true);
     }
 
@@ -349,10 +356,7 @@ public class Quiz extends JFrame implements ActionListener {
 
         finished = true;
 
-        // Observer Pattern
-        quizTimer.stop();
-        quizTimer.detach(timerLabel);
-        quizTimer.detach(timeoutHandler);
+        stopTimer();
 
         next.setEnabled(false);
         submit.setEnabled(false);
@@ -361,6 +365,14 @@ public class Quiz extends JFrame implements ActionListener {
         dispose();
 
         new Score();
+    }
+
+    // Observer Pattern
+    private void stopTimer() {
+
+        quizTimer.stop();
+        quizTimer.detach(timerLabel);
+        quizTimer.detach(timeoutHandler);
     }
 
     // Display the current Question object
