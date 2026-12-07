@@ -42,11 +42,10 @@ public class Quiz extends JFrame implements ActionListener {
         getContentPane().setBackground(Color.WHITE);
         setLayout(null);
 
-        ImageIcon i1 = new ImageIcon(
-                ClassLoader.getSystemResource("Icons/quiz.jpg")
+        // Proxy Pattern
+        JLabel image = new JLabel(
+        new ImageProxy("Icons/quiz.jpg", 1400, 350)
         );
-
-        JLabel image = new JLabel(i1);
         image.setBounds(0, 0, 1400, 350);
         add(image);
 
